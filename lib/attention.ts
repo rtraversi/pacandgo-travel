@@ -71,6 +71,7 @@ export function buildAttention(bookings: Booking[], clients: ClientLite[], today
         detail: `${bookingLabel(b)}. Deposit needed to keep it.`,
         date: b.deposit_due,
         bookingId: b.id,
+        clientId: b.client_id ?? undefined,
       })
     }
     if (b.status === 'paid_in_full' || !b.final_payment_due) continue
@@ -85,6 +86,7 @@ export function buildAttention(bookings: Booking[], clients: ClientLite[], today
       detail: `${bookingLabel(b)}${balance != null ? `. Balance ${money(balance)}` : '. Balance not entered'}.`,
       date: b.final_payment_due,
       bookingId: b.id,
+      clientId: b.client_id ?? undefined,
     })
   }
 
@@ -98,6 +100,7 @@ export function buildAttention(bookings: Booking[], clients: ClientLite[], today
       detail: bookingLabel(b) + (b.confirmation_number ? ` · Conf. ${b.confirmation_number}` : ''),
       date: b.depart_date!,
       bookingId: b.id,
+      clientId: b.client_id ?? undefined,
     }))
 
   // ── Passports: everyone on an upcoming trip needs one valid 6 months past return ──
@@ -149,6 +152,7 @@ export function buildAttention(bookings: Booking[], clients: ClientLite[], today
       detail: `${bookingLabel(b)}, departing ${formatISODate(b.depart_date)}.`,
       date: b.depart_date!,
       bookingId: b.id,
+      clientId: b.client_id ?? undefined,
     }))
 
   // ── Birthdays and anniversaries ──
@@ -184,6 +188,7 @@ export function buildAttention(bookings: Booking[], clients: ClientLite[], today
       detail: `${bookingLabel(b)}. A good time to check in and ask for a review.`,
       date: b.return_date!,
       bookingId: b.id,
+      clientId: b.client_id ?? undefined,
     }))
 
   const byDate = (a: AttentionItem, b: AttentionItem) => a.date.localeCompare(b.date)

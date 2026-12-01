@@ -1,10 +1,13 @@
 'use client'
 
-import { useMemo, useState } from 'react'
-import { AlertTriangle, Check, ChevronDown, Clock, Inbox } from 'lucide-react'
+import { useMemo, useState, useTransition } from 'react'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+import { AlertTriangle, Check, ChevronDown, Clock, Inbox, UserPlus } from 'lucide-react'
 
 export type InquiryRow = {
   id: string
+  agent_id: string | null
   created_at: string
   name: string
   email: string
@@ -38,12 +41,33 @@ function when(iso: string) {
 export default function InquiriesList({
   inquiries,
   showAgent,
+  currentAgentId,
+  clientIdByEmail,
+  onConvert,
 }: {
   inquiries: InquiryRow[]
   showAgent: boolean
+  currentAgentId: string
+  clientIdByEmail: Record<string, string>
+  onConvert: (inquiryId: string) => Promise<{ clientId: string; created: boolean }>
 }) {
   const [filter, setFilter] = useState<Filter>('all')
   const [open, setOpen] = useState<string | null>(null)
+  const [converting, startConvert] = useTransition()
+  const [convertError, setConvertError] = useState<{ id: string; message: string } | null>(null)
+  const router = useRouter()
+
+  function convert(id: string) {
+    setConvertError(null)
+    startConvert(async () => {
+      try {
+        const { clientId } = await onConvert(id)
+        router.push(`/portal/clients/${clientId}`)
+      } catch (e) {
+        setConvertError({ id, message: e instanceof Error ? e.message : 'Could not add this client.' })
+      }
+    })
+  }
 
   const failedCount = useMemo(
     () => inquiries.filter(i => i.email_status === 'failed').length,
@@ -154,6 +178,29 @@ export default function InquiriesList({
                     <Field label="Notification sent to" value={i.recipient_email} />
                     <Field label="Delivery" value={s.label} />
                   </dl>
+
+                  {i.agent_id === currentAgentId && (() => {
+                    const existing = clientIdByEmail[i.email.trim().toLowerCase()]
+                    return (
+                      <div className="mt-4 flex flex-wrap items-center gap-3">
+                        {existing ? (
+                          <Link href={`/portal/clients/${existing}`}
+                            className="inline-flex items-center gap-1.5 text-gold text-sm hover:underline">
+                            Already a client: open their page →
+                          </Link>
+                        ) : (
+                          <button onClick={() => convert(i.id)} disabled={converting}
+                            className="inline-flex items-center gap-2 bg-gold text-navy font-semibold text-xs px-3.5 py-2 rounded-lg hover:bg-gold-hover transition disabled:opacity-50">
+                            <UserPlus size={13} /> {converting ? 'Adding…' : 'Add as client'}
+                          </button>
+                        )}
+                        {!existing && (
+                          <span className="text-white/35 text-xs">Their trip details go on the client&apos;s wishlist.</span>
+                        )}
+                        {convertError?.id === i.id && <span className="text-red-400 text-xs">{convertError.message}</span>}
+                      </div>
+                    )
+                  })()}
 
                   {i.message && (
                     <div className="mt-4">

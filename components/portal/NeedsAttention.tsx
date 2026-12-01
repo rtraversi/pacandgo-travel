@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import type { AttentionGroup, AttentionTone } from '@/lib/attention'
+import type { AttentionGroup, AttentionItem, AttentionTone } from '@/lib/attention'
 
 const DOT: Record<AttentionTone, string> = {
   red: 'bg-red-400',
@@ -18,7 +18,7 @@ export default function NeedsAttention({ groups, hasBookings }: { groups: Attent
           <p className="text-white/55 text-sm">Nothing due in the next few weeks. Payments, departures, passports and insurance all look fine.</p>
         ) : (
           <p className="text-white/55 text-sm">
-            Add your clients&apos; reservations on the <Link href="/portal/bookings" className="text-gold hover:underline">Bookings</Link> page
+            Add your clients&apos; reservations from each client&apos;s page under <Link href="/portal/clients" className="text-gold hover:underline">Clients</Link>
             and this panel will track payment due dates, departures, passports and insurance for you.
           </p>
         )}
@@ -41,7 +41,7 @@ export default function NeedsAttention({ groups, hasBookings }: { groups: Attent
             <ul className="space-y-2.5">
               {g.items.slice(0, MAX_PER_GROUP).map(item => (
                 <li key={item.key}>
-                  <Link href={item.bookingId ? '/portal/bookings' : '/portal/clients'} className="flex gap-2.5 group">
+                  <Link href={attentionHref(item)} className="flex gap-2.5 group">
                     <span className={`mt-1.5 w-1.5 h-1.5 rounded-full shrink-0 ${DOT[item.tone]}`} />
                     <span className="min-w-0">
                       <span className={`block text-sm group-hover:text-gold transition-colors ${item.tone === 'red' ? 'text-red-200' : 'text-white/85'}`}>
@@ -61,4 +61,9 @@ export default function NeedsAttention({ groups, hasBookings }: { groups: Attent
       </div>
     </div>
   )
+}
+
+function attentionHref(item: AttentionItem): string {
+  if (item.clientId) return `/portal/clients/${item.clientId}${item.bookingId ? '?tab=trips' : ''}`
+  return item.bookingId ? '/portal/bookings' : '/portal/clients'
 }

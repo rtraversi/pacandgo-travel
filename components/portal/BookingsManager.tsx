@@ -1,11 +1,13 @@
 'use client'
 
 import { useMemo, useState, useTransition } from 'react'
+import { useRouter } from 'next/navigation'
 import type { Booking, BookingStatus, InsuranceStatus } from '@/lib/types'
 import type { BookingFormData } from '@/app/actions/bookings'
 import { TRIP_TYPES, TRIP_TYPE_CONFIG, tripTypeOf } from '@/lib/tripTypes'
 import { addDays, formatISODate } from '@/lib/dates'
 import { balanceDue, bookingLabel } from '@/lib/attention'
+import { BOOKING_STATUS_LABEL, BOOKING_STATUS_TONE } from '@/lib/statusLabels'
 
 export type BookingClient = { id: string; full_name: string; email: string | null; household_id: string | null }
 export type BookingQuote = {
@@ -20,18 +22,15 @@ interface Props {
   today: string
   onSave: (data: BookingFormData, id?: string) => Promise<{ id: string }>
   onDelete: (id: string) => Promise<void>
+  /** Set when the form is opened from a client's page: go straight to the form, and back here after. */
+  backHref?: string
+  startBookingId?: string
+  startQuoteId?: string
+  startClientId?: string
 }
 
-const STATUS_LABEL: Record<BookingStatus, string> = {
-  hold: 'Courtesy hold', booked: 'Booked', paid_in_full: 'Paid in full', completed: 'Completed', cancelled: 'Cancelled',
-}
-const STATUS_TONE: Record<BookingStatus, string> = {
-  hold: 'bg-amber-400/15 text-amber-200',
-  booked: 'bg-sky-400/15 text-sky-200',
-  paid_in_full: 'bg-emerald-400/15 text-emerald-200',
-  completed: 'bg-white/10 text-white/50',
-  cancelled: 'bg-red-500/10 text-red-300/70',
-}
+const STATUS_LABEL = BOOKING_STATUS_LABEL
+const STATUS_TONE = BOOKING_STATUS_TONE
 const INSURANCE_LABEL: Record<InsuranceStatus, string> = {
   unknown: 'Not recorded', offered: 'Offered, not bought', purchased: 'Purchased', declined: 'Declined',
 }
@@ -56,6 +55,23 @@ function usd(n: number | null): string {
   return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(n)
 }
 
+/** Copy a quote's client, guests, ship, dates and total into a booking form. */
+function applyQuote(f: BookingFormData, q: BookingQuote): BookingFormData {
+  const ret = q.start_date && q.nights ? addDays(q.start_date, q.nights) : null
+  return {
+    ...f,
+    quote_id: q.id,
+    client_id: q.client_id ?? f.client_id,
+    traveler_ids: q.additional_guest_ids?.length ? q.additional_guest_ids : f.traveler_ids,
+    trip_type: 'cruise',
+    supplier: q.line || f.supplier,
+    product: q.ship || f.product,
+    depart_date: q.start_date ?? f.depart_date,
+    return_date: ret ?? f.return_date,
+    total_price: q.price != null ? Math.round(q.price * (q.guests || 1) * 100) / 100 : f.total_price,
+  }
+}
+
 function toForm(b: Booking): BookingFormData {
   return {
     client_id: b.client_id, traveler_ids: b.traveler_ids ?? [], quote_id: b.quote_id, trip_type: tripTypeOf(b),
@@ -67,10 +83,19 @@ function toForm(b: Booking): BookingFormData {
   }
 }
 
-export default function BookingsManager({ bookings, clients, quotes, today, onSave, onDelete }: Props) {
-  const [view, setView] = useState<'list' | 'form'>('list')
-  const [editingId, setEditingId] = useState<string | null>(null)
-  const [form, setForm] = useState<BookingFormData>(EMPTY)
+export default function BookingsManager({
+  bookings, clients, quotes, today, onSave, onDelete, backHref, startBookingId, startQuoteId, startClientId,
+}: Props) {
+  const router = useRouter()
+  const startBooking = startBookingId ? bookings.find(b => b.id === startBookingId) : undefined
+  const [view, setView] = useState<'list' | 'form'>(backHref ? 'form' : 'list')
+  const [editingId, setEditingId] = useState<string | null>(startBooking?.id ?? null)
+  const [form, setForm] = useState<BookingFormData>(() => {
+    if (startBooking) return toForm(startBooking)
+    const base = { ...EMPTY, client_id: startClientId ?? null }
+    const q = startQuoteId ? quotes.find(x => x.id === startQuoteId) : undefined
+    return q ? applyQuote(base, q) : base
+  })
   const [filter, setFilter] = useState<Filter>('upcoming')
   const [error, setError] = useState<string | null>(null)
   const [savedMessage, setSavedMessage] = useState<string | null>(null)
@@ -94,20 +119,13 @@ export default function BookingsManager({ bookings, clients, quotes, today, onSa
   function fillFromQuote(quoteId: string) {
     const q = quotes.find(x => x.id === quoteId)
     if (!q) { set('quote_id', null); return }
-    const ret = q.start_date && q.nights ? addDays(q.start_date, q.nights) : null
-    setForm(f => ({
-      ...f,
-      quote_id: q.id,
-      client_id: q.client_id ?? f.client_id,
-      traveler_ids: q.additional_guest_ids?.length ? q.additional_guest_ids : f.traveler_ids,
-      trip_type: 'cruise',
-      supplier: q.line || f.supplier,
-      product: q.ship || f.product,
-      depart_date: q.start_date ?? f.depart_date,
-      return_date: ret ?? f.return_date,
-      total_price: q.price != null ? Math.round(q.price * (q.guests || 1) * 100) / 100 : f.total_price,
-    }))
+    setForm(f => applyQuote(f, q))
     setSavedMessage(null)
+  }
+
+  function goBack() {
+    if (backHref) router.push(backHref)
+    else setView('list')
   }
 
   function toggleTraveler(id: string, checked: boolean) {
@@ -119,6 +137,8 @@ export default function BookingsManager({ bookings, clients, quotes, today, onSa
     startTransition(async () => {
       try {
         const result = await onSave(form, editingId ?? undefined)
+        // Put the new booking's id in the URL so a refresh reopens it instead of a blank form.
+        if (backHref && !editingId) window.history.replaceState(null, '', `?id=${result.id}`)
         setEditingId(result.id)
         setSavedMessage('Saved.')
       } catch (e) {
@@ -131,7 +151,8 @@ export default function BookingsManager({ bookings, clients, quotes, today, onSa
     if (!confirm('Delete this booking? This cannot be undone. To keep a record, set its status to Cancelled instead.')) return
     startTransition(async () => {
       await onDelete(id)
-      if (editingId === id) setView('list')
+      if (backHref) router.push(backHref)
+      else if (editingId === id) setView('list')
     })
   }
 
@@ -152,7 +173,7 @@ export default function BookingsManager({ bookings, clients, quotes, today, onSa
     return (
       <div>
         <div className="flex items-center gap-3 mb-6">
-          <button onClick={() => setView('list')} className="text-white/40 hover:text-white transition text-sm">← Back</button>
+          <button onClick={goBack} className="text-white/40 hover:text-white transition text-sm">{backHref ? '← Back to client' : '← Back'}</button>
           <h2 className="text-xl font-display text-white">{editingId ? 'Edit Booking' : 'New Booking'}</h2>
         </div>
 
@@ -342,7 +363,7 @@ export default function BookingsManager({ bookings, clients, quotes, today, onSa
               className="bg-gold text-navy font-semibold px-6 py-2.5 rounded-lg hover:bg-gold-hover transition disabled:opacity-50 text-sm">
               {isPending ? 'Saving…' : 'Save Booking'}
             </button>
-            <button onClick={() => setView('list')} className="text-white/50 hover:text-white text-sm transition px-4">Back to list</button>
+            <button onClick={goBack} className="text-white/50 hover:text-white text-sm transition px-4">{backHref ? 'Back to client' : 'Back to list'}</button>
             {savedMessage && <span className="text-emerald-400 text-sm">{savedMessage}</span>}
             {editingId && (
               <button onClick={() => handleDelete(editingId)} className="ml-auto text-white/30 hover:text-red-400 text-xs">Delete booking</button>

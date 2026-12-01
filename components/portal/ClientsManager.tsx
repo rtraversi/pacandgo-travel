@@ -1,9 +1,12 @@
 'use client'
 
 import { useState, useTransition } from 'react'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import type { Client, ClientPreferences, ClientWish, LoyaltyEntry, WishStatus } from '@/lib/types'
 import type { ClientFormData, WishFormData } from '@/app/actions/clients'
 import type { ExtractedProfile, ExtractedWish } from '@/app/actions/clientExtract'
+import { formatISODate } from '@/lib/dates'
 
 interface Props {
   clients: Client[]
@@ -15,6 +18,10 @@ interface Props {
   onSaveWish: (clientId: string, data: WishFormData, id?: string) => Promise<{ id: string }>
   onDeleteWish: (id: string) => Promise<void>
   onExtract: (text: string) => Promise<ExtractedProfile>
+  /** Render just this client's card (the Profile tab of their page) instead of the list. */
+  singleClientId?: string
+  /** Next upcoming departure per client id, for the list. */
+  nextTrips?: Record<string, string>
 }
 
 const EMPTY: ClientFormData = {
@@ -118,10 +125,13 @@ function mergeExtracted(form: ClientFormData, x: ExtractedProfile): { next: Clie
 
 export default function ClientsManager({
   clients, wishes, onSave, onDelete, onLinkHousehold, onUnlinkHousehold, onSaveWish, onDeleteWish, onExtract,
+  singleClientId, nextTrips = {},
 }: Props) {
-  const [view, setView] = useState<'list' | 'form'>('list')
-  const [editingId, setEditingId] = useState<string | null>(null)
-  const [form, setForm] = useState<ClientFormData>(EMPTY)
+  const router = useRouter()
+  const single = singleClientId ? clients.find(c => c.id === singleClientId) ?? null : null
+  const [view, setView] = useState<'list' | 'form'>(single ? 'form' : 'list')
+  const [editingId, setEditingId] = useState<string | null>(single?.id ?? null)
+  const [form, setForm] = useState<ClientFormData>(single ? toForm(single) : EMPTY)
   const [tagDraft, setTagDraft] = useState('')
   const [pendingWishes, setPendingWishes] = useState<ExtractedWish[]>([])
   const [wishDraft, setWishDraft] = useState<WishFormData>(EMPTY_WISH)
@@ -152,7 +162,10 @@ export default function ClientsManager({
   }
 
   function openNew() { resetFormState(EMPTY, null) }
-  function openEdit(client: Client) { resetFormState(toForm(client), client.id) }
+  function goBack() {
+    if (single) router.push('/portal/clients')
+    else setView('list')
+  }
 
   function set<K extends keyof ClientFormData>(field: K, value: ClientFormData[K]) {
     setForm(f => ({ ...f, [field]: value }))
@@ -204,12 +217,15 @@ export default function ClientsManager({
     startTransition(async () => {
       try {
         const payload = { ...form, loyalty: form.loyalty.filter(l => l.program.trim() && l.number.trim()) }
+        const isNew = !editingId
         const result = await onSave(payload, editingId ?? undefined)
         setEditingId(result.id)
         for (const w of pendingWishes) {
           await onSaveWish(result.id, { ...w, status: 'open' })
         }
         setPendingWishes([])
+        // A new client gets their own page, where quotes and bookings live.
+        if (isNew) { router.push(`/portal/clients/${result.id}`); return }
         setSavedMessage('Saved.')
       } catch (e) {
         setError(e instanceof Error ? e.message : 'Save failed')
@@ -221,7 +237,8 @@ export default function ClientsManager({
     if (!confirm('Delete this client? Their wishlist is deleted too.')) return
     startTransition(async () => {
       await onDelete(id)
-      if (editingId === id) setView('list')
+      if (single) router.push('/portal/clients')
+      else if (editingId === id) setView('list')
     })
   }
 
@@ -270,10 +287,12 @@ export default function ClientsManager({
 
     return (
       <div>
-        <div className="flex items-center gap-3 mb-6">
-          <button onClick={() => setView('list')} className="text-white/40 hover:text-white transition text-sm">← Back</button>
-          <h2 className="text-xl font-display text-white">{editing ? editing.full_name : 'New Client'}</h2>
-        </div>
+        {!single && (
+          <div className="flex items-center gap-3 mb-6">
+            <button onClick={goBack} className="text-white/40 hover:text-white transition text-sm">← Back</button>
+            <h2 className="text-xl font-display text-white">{editing ? editing.full_name : 'New Client'}</h2>
+          </div>
+        )}
 
         {/* AI fill */}
         <div className="border border-gold/25 bg-gold/[0.04] rounded-xl p-5 mb-4 max-w-2xl">
@@ -501,10 +520,16 @@ export default function ClientsManager({
               className="bg-gold text-navy font-semibold px-6 py-2.5 rounded-lg hover:bg-gold-hover transition disabled:opacity-50 text-sm">
               {isPending ? 'Saving…' : 'Save Client'}
             </button>
-            <button onClick={() => setView('list')} className="text-white/50 hover:text-white text-sm transition px-4">
-              Back to list
-            </button>
+            {!single && (
+              <button onClick={goBack} className="text-white/50 hover:text-white text-sm transition px-4">
+                Back to list
+              </button>
+            )}
             {savedMessage && <span className="text-emerald-400 text-sm">{savedMessage}</span>}
+            {single && (
+              <button onClick={() => handleDelete(single.id)} disabled={isPending}
+                className="ml-auto text-white/30 hover:text-red-400 text-xs">Delete client</button>
+            )}
           </div>
         </div>
 
@@ -550,7 +575,13 @@ export default function ClientsManager({
       <div className="flex items-center justify-between mb-6">
         <div>
           <h1 className="text-3xl font-display text-white">Clients</h1>
-          <p className="text-white/40 text-sm mt-1">{clients.length} total</p>
+          <p className="text-white/40 text-sm mt-1">
+            {clients.length} total · Open a client to see their quotes and trips.
+          </p>
+          <p className="text-xs mt-2 flex gap-4">
+            <Link href="/portal/bookings" className="text-gold/80 hover:text-gold hover:underline">All bookings →</Link>
+            <Link href="/portal/quotes" className="text-gold/80 hover:text-gold hover:underline">All quotes →</Link>
+          </p>
         </div>
         <button onClick={openNew}
           className="bg-gold text-navy font-semibold px-5 py-2 rounded-lg hover:bg-gold-hover transition text-sm">
@@ -578,7 +609,7 @@ export default function ClientsManager({
             const passport = passportStatus(client.passport_expiry)
             return (
               <div key={client.id} className="bg-white/5 border border-white/10 rounded-xl px-5 py-4 flex items-center gap-4">
-                <button onClick={() => openEdit(client)} className="flex-1 min-w-0 text-left">
+                <Link href={`/portal/clients/${client.id}`} className="flex-1 min-w-0 text-left">
                   <p className="text-white font-medium text-sm truncate">
                     {client.full_name}
                     {client.preferred_name && <span className="text-white/40 font-normal"> ({client.preferred_name})</span>}
@@ -589,6 +620,7 @@ export default function ClientsManager({
                       client.phone,
                       familyCount > 0 ? `${familyCount} linked family member${familyCount > 1 ? 's' : ''}` : null,
                       openWishes > 0 ? `${openWishes} wish${openWishes > 1 ? 'es' : ''}` : null,
+                      nextTrips[client.id] ? `Next trip ${formatISODate(nextTrips[client.id])}` : null,
                     ].filter(Boolean).join(' · ')}
                   </p>
                   {(passport || (client.tags?.length ?? 0) > 0) && (
@@ -603,8 +635,8 @@ export default function ClientsManager({
                       ))}
                     </div>
                   )}
-                </button>
-                <button onClick={() => openEdit(client)} className="text-white/40 hover:text-white transition text-xs shrink-0">Edit</button>
+                </Link>
+                <Link href={`/portal/clients/${client.id}`} className="text-white/40 hover:text-white transition text-xs shrink-0">Open</Link>
                 <button onClick={() => handleDelete(client.id)} className="text-white/25 hover:text-red-400 transition text-xs shrink-0">Delete</button>
               </div>
             )

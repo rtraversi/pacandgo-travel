@@ -2,7 +2,7 @@
 
 import { createClient } from '@/lib/supabase/server'
 import { revalidatePath } from 'next/cache'
-import type { QuoteAIData } from '@/lib/types'
+import type { QuoteAIData, QuoteStatus } from '@/lib/types'
 
 export type QuoteFormData = {
   customer_name: string | null
@@ -19,6 +19,13 @@ export type QuoteFormData = {
   guests: number
   notes: string | null
   ai_data: QuoteAIData
+}
+
+const QUOTE_STATUSES: QuoteStatus[] = ['draft', 'sent', 'booked', 'lost']
+
+function revalidateQuotePaths() {
+  revalidatePath('/portal/quotes')
+  revalidatePath('/portal/clients', 'layout')
 }
 
 async function getAgentId(supabase: Awaited<ReturnType<typeof createClient>>) {
@@ -41,7 +48,7 @@ export async function saveQuote(data: QuoteFormData, id?: string): Promise<{ id:
   if (id) {
     const res = await (supabase as any).from('quotes').update(data).eq('id', id).eq('agent_id', agentId)
     if (res.error) throw new Error(res.error.message)
-    revalidatePath('/portal/quotes')
+    revalidateQuotePaths()
     return { id }
   } else {
     const res = await (supabase as any)
@@ -50,7 +57,7 @@ export async function saveQuote(data: QuoteFormData, id?: string): Promise<{ id:
       .select('id')
       .single()
     if (res.error) throw new Error(res.error.message)
-    revalidatePath('/portal/quotes')
+    revalidateQuotePaths()
     return { id: res.data.id }
   }
 }
@@ -60,5 +67,17 @@ export async function deleteQuote(id: string) {
   const agentId = await getAgentId(supabase)
   const { error } = await (supabase as any).from('quotes').delete().eq('id', id).eq('agent_id', agentId)
   if (error) throw new Error(error.message)
-  revalidatePath('/portal/quotes')
+  revalidateQuotePaths()
+}
+
+export async function setQuoteStatus(id: string, status: QuoteStatus) {
+  if (!QUOTE_STATUSES.includes(status)) throw new Error('Unknown status')
+  const supabase = await createClient()
+  const agentId = await getAgentId(supabase)
+  const { error } = await (supabase as any).from('quotes').update({ status }).eq('id', id).eq('agent_id', agentId)
+  if (error) {
+    if (/status/.test(error.message)) throw new Error('Quote status needs the quote_status database update first.')
+    throw new Error(error.message)
+  }
+  revalidateQuotePaths()
 }

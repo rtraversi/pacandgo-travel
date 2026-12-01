@@ -106,7 +106,7 @@ async function getAgentId(supabase: Awaited<ReturnType<typeof createClient>>) {
 }
 
 function revalidateClientPaths() {
-  revalidatePath('/portal/clients')
+  revalidatePath('/portal/clients', 'layout')
   revalidatePath('/portal/quotes')
 }
 
@@ -231,4 +231,79 @@ export async function deleteWish(id: string) {
   const { error } = await (supabase as any).from('client_wishes').delete().eq('id', id).eq('agent_id', agentId)
   if (error) throw new Error(error.message)
   revalidateClientPaths()
+}
+
+/** Escape LIKE wildcards so an email like a_b@x.com only matches itself. */
+function likeExact(v: string): string {
+  return v.replace(/[\\%_]/g, c => `\\${c}`)
+}
+
+/**
+ * One click from an inquiry to a client. The person becomes a client (or is
+ * matched to an existing one by email), and what they asked about becomes a
+ * wishlist item so it isn't lost.
+ */
+export async function convertInquiryToClient(inquiryId: string): Promise<{ clientId: string; created: boolean }> {
+  const supabase = await createClient()
+  const agentId = await getAgentId(supabase)
+
+  const inqRes = await (supabase as any)
+    .from('inquiries')
+    .select('id, agent_id, created_at, name, email, phone, travelers, destination, travel_date, budget, message')
+    .eq('id', inquiryId)
+    .eq('agent_id', agentId)
+    .maybeSingle()
+  if (inqRes.error) throw new Error(inqRes.error.message)
+  const inq = inqRes.data as {
+    created_at: string; name: string; email: string; phone: string | null; travelers: string | null
+    destination: string | null; travel_date: string | null; budget: string | null; message: string | null
+  } | null
+  if (!inq) throw new Error('Inquiry not found')
+
+  const email = text(inq.email)
+  let clientId: string | null = null
+  if (email) {
+    const existing = await (supabase as any)
+      .from('clients').select('id').eq('agent_id', agentId).ilike('email', likeExact(email)).limit(1)
+    if (existing.error) throw new Error(existing.error.message)
+    clientId = existing.data?.[0]?.id ?? null
+  }
+
+  const created = !clientId
+  if (!clientId) {
+    const received = new Date(inq.created_at).toLocaleDateString('en-US', {
+      timeZone: 'America/New_York', month: 'short', day: 'numeric', year: 'numeric',
+    })
+    const res = await (supabase as any)
+      .from('clients')
+      .insert({
+        agent_id: agentId,
+        full_name: text(inq.name) ?? email ?? 'New client',
+        email,
+        phone: text(inq.phone),
+        notes: `Came in through a website inquiry on ${received}.`,
+      })
+      .select('id')
+      .single()
+    if (res.error) throw new Error(res.error.message)
+    clientId = res.data.id as string
+  }
+
+  const destination = text(inq.destination) ?? 'Trip from website inquiry'
+  const notes = [text(inq.travelers) ? `Travellers: ${text(inq.travelers)}` : null, text(inq.message)]
+    .filter(Boolean).join('\n') || null
+  const dup = await (supabase as any)
+    .from('client_wishes').select('id').eq('agent_id', agentId).eq('client_id', clientId)
+    .eq('destination', destination).limit(1)
+  if (!dup.error && (dup.data ?? []).length === 0) {
+    const wish = await (supabase as any).from('client_wishes').insert({
+      agent_id: agentId, client_id: clientId, destination, trip_type: null,
+      timeframe: text(inq.travel_date), budget: text(inq.budget), notes, status: 'open',
+    })
+    if (wish.error) throw new Error(wish.error.message)
+  }
+
+  revalidateClientPaths()
+  revalidatePath('/portal/inquiries')
+  return { clientId, created }
 }

@@ -2,12 +2,15 @@
 
 import { useState, useTransition, useEffect, useRef } from 'react'
 import dynamic from 'next/dynamic'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { Trash2, ChevronLeft, Plus, X } from 'lucide-react'
 import { saveQuote, deleteQuote } from '@/app/actions/quotes'
 import type { QuoteFormData } from '@/app/actions/quotes'
 import { saveClient } from '@/app/actions/clients'
 import type { Quote, Agent, AgentProfile, QuoteAIData, ItineraryDay, PortDetail, Client } from '@/lib/types'
 import { CRUISE_LINES } from '@/lib/utils'
+import { QUOTE_STATUS_LABEL, QUOTE_STATUS_TONE } from '@/lib/statusLabels'
 import { SHIPS_BY_LINE } from '@/lib/cruise-data'
 import type { ClientInfo } from '@/lib/types'
 
@@ -20,6 +23,10 @@ interface Props {
   agent: Agent
   profile: AgentProfile | null
   clients: Client[]
+  /** Set when opened from a client's page: go straight to the form, and back there after. */
+  backHref?: string
+  startClientId?: string
+  startQuoteId?: string
 }
 
 type View = 'list' | 'form'
@@ -57,9 +64,10 @@ function pickLoyalty(client: Client, line: string): string {
   return list.length === 1 && !line ? list[0].number : `${list[0].number} (${list[0].program})`
 }
 
-export default function QuoteBuilder({ quotes: initial, agent, profile, clients }: Props) {
+export default function QuoteBuilder({ quotes: initial, agent, profile, clients, backHref, startClientId, startQuoteId }: Props) {
+  const router = useRouter()
   const [quotes, setQuotes] = useState<Quote[]>(initial)
-  const [view, setView] = useState<View>('list')
+  const [view, setView] = useState<View>(backHref ? 'form' : 'list')
   const [editId, setEditId] = useState<string | null>(null)
   const [isPending, startTransition] = useTransition()
 
@@ -264,7 +272,23 @@ export default function QuoteBuilder({ quotes: initial, agent, profile, clients 
     }
   }
 
-  function goList() { setView('list'); setEditId(null) }
+  // Opened from a client's page: load that quote, or start a new one for that client.
+  // Runs once on mount (the page keys this component per quote); reusing openEdit/openNew
+  // beats duplicating their ~20 field resets as lazy initial state.
+  useEffect(() => {
+    if (!backHref) return
+    const q = startQuoteId ? initial.find(x => x.id === startQuoteId) : undefined
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (q) { openEdit(q); return }
+    openNew()
+    const c = startClientId ? clients.find(x => x.id === startClientId) : undefined
+    if (c) selectClient(c)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  function goList() {
+    if (backHref) { router.push(backHref); return }
+    setView('list'); setEditId(null)
+  }
 
   function handleSave() {
     if (!line.trim() || !ship.trim()) { setSaveError('Cruise line and ship are required.'); return }
@@ -294,6 +318,8 @@ export default function QuoteBuilder({ quotes: initial, agent, profile, clients 
           ai_data: aiData,
         }
         const result = await saveQuote(data, editId ?? undefined)
+        // Put the new quote's id in the URL so a refresh reopens it instead of a blank form.
+        if (backHref && !editId) window.history.replaceState(null, '', `?id=${result.id}`)
         setEditId(result.id)
         setSavedFlash(true)
         setTimeout(() => setSavedFlash(false), 3000)
@@ -401,8 +427,15 @@ export default function QuoteBuilder({ quotes: initial, agent, profile, clients 
               <div key={q.id} className="bg-white/5 border border-white/10 rounded-xl p-5 hover:border-white/20 transition">
                 <div className="flex items-start justify-between gap-4">
                   <div className="flex-1 min-w-0">
-                    <p className="text-white font-semibold text-base truncate">
-                      {q.customer_name ?? 'No customer name'}
+                    <p className="text-white font-semibold text-base truncate flex items-center gap-2">
+                      {q.client_id ? (
+                        <Link href={`/portal/clients/${q.client_id}?tab=trips`} className="hover:text-gold transition truncate">
+                          {q.customer_name ?? 'No customer name'}
+                        </Link>
+                      ) : (q.customer_name ?? 'No customer name')}
+                      <span className={`text-[0.6rem] font-medium rounded-full px-2 py-0.5 shrink-0 ${QUOTE_STATUS_TONE[q.status ?? 'draft']}`}>
+                        {QUOTE_STATUS_LABEL[q.status ?? 'draft']}
+                      </span>
                     </p>
                     {q.customer_email && <p className="text-white/35 text-xs mt-0.5">{q.customer_email}</p>}
                     <p className="text-gold text-sm mt-2 font-medium">{q.line} — {q.ship}</p>
@@ -447,7 +480,7 @@ export default function QuoteBuilder({ quotes: initial, agent, profile, clients 
   return (
     <div className="p-8 max-w-3xl">
       <button onClick={goList} className="flex items-center gap-1.5 text-white/40 hover:text-white text-sm transition mb-6">
-        <ChevronLeft size={16} /> Quotes
+        <ChevronLeft size={16} /> {backHref ? 'Back to client' : 'Quotes'}
       </button>
       <h1 className="text-2xl font-display text-white mb-6">{editId ? 'Edit Quote' : 'New Quote'}</h1>
 
@@ -824,6 +857,13 @@ export default function QuoteBuilder({ quotes: initial, agent, profile, clients 
         {canDownloadPDF && (
           <PDFDownloadBtn quote={pdfQuote} agent={agent} profile={profile}
             className="flex items-center gap-2 bg-white/5 hover:bg-white/10 border border-white/15 hover:border-white/25 text-white text-sm font-medium px-5 py-2.5 rounded-lg transition cursor-pointer" />
+        )}
+
+        {editId && selectedClientId && (
+          <Link href={`/portal/clients/${selectedClientId}/booking?quote=${editId}`}
+            className="text-sm text-gold hover:underline px-2">
+            Mark as booked →
+          </Link>
         )}
 
         {editId && (

@@ -217,6 +217,8 @@ export interface Booking {
   updated_at: string
 }
 
+export type QuoteStatus = 'draft' | 'sent' | 'booked' | 'lost'
+
 export interface Quote {
   id: string
   agent_id: string
@@ -235,6 +237,8 @@ export interface Quote {
   ai_data: QuoteAIData
   pdf_url: string | null
   notes: string | null
+  /** Missing until sql/quote_status.sql is applied; treat as 'draft'. */
+  status?: QuoteStatus
   created_at: string
 }
 

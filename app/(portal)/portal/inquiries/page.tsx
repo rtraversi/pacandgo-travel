@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import AgentPlusGate from '@/components/portal/AgentPlusGate'
 import InquiriesList, { type InquiryRow } from '@/components/portal/InquiriesList'
+import { convertInquiryToClient } from '@/app/actions/clients'
 import type { Inquiry } from '@/lib/types'
 
 export const metadata: Metadata = { title: 'Inquiries — Agent Portal' }
@@ -41,8 +42,17 @@ export default async function InquiriesPage() {
         .order('created_at', { ascending: false })
         .limit(500)
 
+  // Agents can turn their own inquiries into clients; this tells the list which
+  // ones already are (matched on email, the same way the conversion matches).
+  const clientsRes = await (supabase as any).from('clients').select('id, email').eq('agent_id', agent.id)
+  const clientIdByEmail: Record<string, string> = {}
+  for (const c of (clientsRes.data ?? []) as { id: string; email: string | null }[]) {
+    if (c.email) clientIdByEmail[c.email.trim().toLowerCase()] = c.id
+  }
+
   const inquiries = ((data ?? []) as Row[]).map((r): InquiryRow => ({
     id: r.id,
+    agent_id: r.agent_id,
     created_at: r.created_at,
     name: r.name,
     email: r.email,
@@ -71,7 +81,13 @@ export default async function InquiriesPage() {
         </p>
       </div>
 
-      <InquiriesList inquiries={inquiries} showAgent={isAdmin} />
+      <InquiriesList
+        inquiries={inquiries}
+        showAgent={isAdmin}
+        currentAgentId={agent.id}
+        clientIdByEmail={clientIdByEmail}
+        onConvert={convertInquiryToClient}
+      />
     </div>
   )
 }

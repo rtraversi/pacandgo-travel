@@ -91,6 +91,7 @@ function cleanBooking(d: BookingFormData) {
 function revalidateBookingPaths() {
   revalidatePath('/portal/bookings')
   revalidatePath('/portal')
+  revalidatePath('/portal/clients', 'layout')
 }
 
 export async function saveBooking(input: BookingFormData, id?: string): Promise<{ id: string }> {
@@ -126,6 +127,15 @@ export async function saveBooking(input: BookingFormData, id?: string): Promise<
     .select('id')
     .single()
   if (res.error) throw new Error(res.error.message)
+
+  // A booking made from a quote closes that quote. Best effort: the booking is
+  // what matters, and this fails harmlessly until sql/quote_status.sql is applied.
+  if (data.quote_id) {
+    const q = await (supabase as any).from('quotes').update({ status: 'booked' })
+      .eq('id', data.quote_id).eq('agent_id', agentId)
+    if (q.error) console.error('Could not mark quote booked:', q.error.message)
+    revalidatePath('/portal/quotes')
+  }
   revalidateBookingPaths()
   return { id: res.data.id }
 }

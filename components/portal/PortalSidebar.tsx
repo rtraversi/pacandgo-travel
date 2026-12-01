@@ -7,7 +7,7 @@ import { cloudinarySized } from '@/lib/utils'
 import type { Agent, AgentProfile } from '@/lib/types'
 import {
   LayoutDashboard, User, Tag, Plane, BookOpen,
-  Star, Images, Settings, FileText, LogOut, Compass, ShieldCheck, Users, Inbox, CalendarCheck,
+  Star, Images, Settings, LogOut, Compass, ShieldCheck, Users, Inbox,
 } from 'lucide-react'
 
 const ADMIN_USER_ID = '552d2159-35e8-440f-b1f5-cd649ff16885'
@@ -89,48 +89,23 @@ export default function PortalSidebar({ agent }: Props) {
           )
         })}
 
-        {isPlus && (
-          <Link
-            href="/portal/clients"
-            className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs transition-colors ${
-              pathname.startsWith('/portal/clients')
-                ? 'bg-gold/15 text-gold font-medium'
-                : 'text-white/55 hover:text-white hover:bg-white/5'
-            }`}
-          >
-            <Users size={14} strokeWidth={pathname.startsWith('/portal/clients') ? 2.5 : 2} />
-            Clients
-          </Link>
-        )}
-
-        {isPlus && (
-          <Link
-            href="/portal/bookings"
-            className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs transition-colors ${
-              pathname.startsWith('/portal/bookings')
-                ? 'bg-gold/15 text-gold font-medium'
-                : 'text-white/55 hover:text-white hover:bg-white/5'
-            }`}
-          >
-            <CalendarCheck size={14} strokeWidth={pathname.startsWith('/portal/bookings') ? 2.5 : 2} />
-            Bookings
-          </Link>
-        )}
-
-        {isPlus && (
-          <Link
-            href="/portal/quotes"
-            className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs transition-colors ${
-              pathname.startsWith('/portal/quotes')
-                ? 'bg-gold/15 text-gold font-medium'
-                : 'text-white/55 hover:text-white hover:bg-white/5'
-            }`}
-          >
-            <FileText size={14} strokeWidth={pathname.startsWith('/portal/quotes') ? 2.5 : 2} />
-            Quote Builder
-            <span className="ml-auto text-[0.55rem] bg-gold/25 text-gold px-1.5 py-0.5 rounded font-bold tracking-wide">A+</span>
-          </Link>
-        )}
+        {isPlus && (() => {
+          // Clients is the home for quotes and bookings too; the old pages still
+          // exist (All bookings / All quotes) and keep this entry highlighted.
+          const active = ['/portal/clients', '/portal/bookings', '/portal/quotes'].some(p => pathname.startsWith(p))
+          return (
+            <Link
+              href="/portal/clients"
+              className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs transition-colors ${
+                active ? 'bg-gold/15 text-gold font-medium' : 'text-white/55 hover:text-white hover:bg-white/5'
+              }`}
+            >
+              <Users size={14} strokeWidth={active ? 2.5 : 2} />
+              Clients
+              <span className="ml-auto text-[0.55rem] bg-gold/25 text-gold px-1.5 py-0.5 rounded font-bold tracking-wide">A+</span>
+            </Link>
+          )
+        })()}
 
         {agent.user_id === ADMIN_USER_ID && (
           <Link
