@@ -173,7 +173,7 @@ export default async function AgentProfilePage({ params }: Props) {
         <section className="py-20 px-[5%] bg-white">
           <div className="max-w-5xl mx-auto">
             <p className="text-[0.7rem] font-bold tracking-[0.2em] uppercase text-gold mb-2">Join the Adventure</p>
-            <h2 className="text-[clamp(1.6rem,3vw,2.4rem)] text-navy mb-10">Upcoming Group Trips</h2>
+            <h2 className="text-[clamp(1.6rem,3vw,2.4rem)] text-navy mb-10">Upcoming Trips</h2>
             <div className="flex flex-col gap-4">
               {trips.map(trip => (
                 <div key={trip.id} className="border border-light rounded-xl p-6 flex flex-col md:flex-row md:items-center gap-4 hover:shadow-md transition-shadow">
