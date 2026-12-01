@@ -16,14 +16,26 @@ type Props = {
   agent: Agent & { agent_profiles: AgentProfile | null }
 }
 
-const BASIC_NAV = [
+const BASIC_NAV: NavItem[] = [
   { label: 'Dashboard', href: '/portal', icon: LayoutDashboard },
   { label: 'Profile', href: '/portal/profile', icon: User },
   { label: 'Settings', href: '/portal/settings', icon: Settings },
 ]
 
-const PLUS_NAV = [
+type NavItem = {
+  label: string
+  href: string
+  icon: typeof LayoutDashboard
+  /** Other paths that keep this entry highlighted. */
+  also?: string[]
+  badge?: string
+}
+
+const PLUS_NAV: NavItem[] = [
   { label: 'Dashboard', href: '/portal', icon: LayoutDashboard },
+  // Clients is the home for quotes and bookings too; their old list pages
+  // (All bookings / All quotes) keep this entry highlighted.
+  { label: 'Clients', href: '/portal/clients', icon: Users, also: ['/portal/bookings', '/portal/quotes'], badge: 'A+' },
   { label: 'Profile', href: '/portal/profile', icon: User },
   { label: 'Deals', href: '/portal/deals', icon: Tag },
   { label: 'Trips', href: '/portal/trips', icon: Plane },
@@ -71,8 +83,10 @@ export default function PortalSidebar({ agent }: Props) {
 
       {/* Nav items */}
       <nav className="flex-1 px-2.5 py-3 space-y-0.5">
-        {NAV.map(({ label, href, icon: Icon }) => {
-          const active = href === '/portal' ? pathname === href : pathname.startsWith(href)
+        {NAV.map(({ label, href, icon: Icon, also, badge }) => {
+          const active = href === '/portal'
+            ? pathname === href
+            : [href, ...(also ?? [])].some(p => pathname.startsWith(p))
           return (
             <Link
               key={href}
@@ -85,27 +99,12 @@ export default function PortalSidebar({ agent }: Props) {
             >
               <Icon size={14} strokeWidth={active ? 2.5 : 2} />
               {label}
+              {badge && (
+                <span className="ml-auto text-[0.55rem] bg-gold/25 text-gold px-1.5 py-0.5 rounded font-bold tracking-wide">{badge}</span>
+              )}
             </Link>
           )
         })}
-
-        {isPlus && (() => {
-          // Clients is the home for quotes and bookings too; the old pages still
-          // exist (All bookings / All quotes) and keep this entry highlighted.
-          const active = ['/portal/clients', '/portal/bookings', '/portal/quotes'].some(p => pathname.startsWith(p))
-          return (
-            <Link
-              href="/portal/clients"
-              className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs transition-colors ${
-                active ? 'bg-gold/15 text-gold font-medium' : 'text-white/55 hover:text-white hover:bg-white/5'
-              }`}
-            >
-              <Users size={14} strokeWidth={active ? 2.5 : 2} />
-              Clients
-              <span className="ml-auto text-[0.55rem] bg-gold/25 text-gold px-1.5 py-0.5 rounded font-bold tracking-wide">A+</span>
-            </Link>
-          )
-        })()}
 
         {agent.user_id === ADMIN_USER_ID && (
           <Link
