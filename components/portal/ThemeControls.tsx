@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Check, Moon, Palette, Sun, X } from 'lucide-react'
 import {
   DEFAULT_MODE, DEFAULT_THEME, MODE_KEY, PORTAL_THEMES, THEME_KEY,
@@ -19,8 +19,33 @@ function subscribe(cb: () => void) {
   window.addEventListener(EVENT, cb)
   return () => window.removeEventListener(EVENT, cb)
 }
-const readTheme = () => (document.documentElement.getAttribute('data-portal-theme') ?? DEFAULT_THEME) as PortalThemeId
-const readMode = () => (document.documentElement.getAttribute('data-portal-mode') === 'light' ? 'light' : 'dark') as PortalMode
+function stored(key: string): string | null {
+  try { return localStorage.getItem(key) } catch { return null }
+}
+const savedTheme = (): PortalThemeId => {
+  const t = stored(THEME_KEY)
+  return (PORTAL_THEMES.some(x => x.id === t) ? t : DEFAULT_THEME) as PortalThemeId
+}
+const savedMode = (): PortalMode => (stored(MODE_KEY) === 'light' ? 'light' : 'dark')
+
+const readTheme = () => (document.documentElement.getAttribute('data-portal-theme') as PortalThemeId | null) ?? savedTheme()
+const readMode = () => {
+  const m = document.documentElement.getAttribute('data-portal-mode')
+  return m ? (m === 'light' ? 'light' : 'dark') as PortalMode : savedMode()
+}
+
+/**
+ * Put the saved theme and mode back on <html> if they're missing. The boot script
+ * sets them before paint, but React 19 clears <html>'s attributes whenever it
+ * re-renders the root (for example on the way from the login page into the portal).
+ */
+function ensureAttributes() {
+  const root = document.documentElement
+  let changed = false
+  if (!root.hasAttribute('data-portal-theme')) { root.setAttribute('data-portal-theme', savedTheme()); changed = true }
+  if (!root.hasAttribute('data-portal-mode')) { root.setAttribute('data-portal-mode', savedMode()); changed = true }
+  if (changed) window.dispatchEvent(new Event(EVENT))
+}
 
 function save(attr: 'data-portal-theme' | 'data-portal-mode', key: string, value: string) {
   const root = document.documentElement
@@ -28,6 +53,7 @@ function save(attr: 'data-portal-theme' | 'data-portal-mode', key: string, value
   window.setTimeout(() => root.classList.remove('portal-theme-switching'), 320)
   root.setAttribute(attr, value)
   try { localStorage.setItem(key, value) } catch { /* private window: just don't remember */ }
+  ensureAttributes() // the other attribute too, in case it went missing
   window.dispatchEvent(new Event(EVENT))
 }
 
@@ -37,6 +63,14 @@ export default function ThemeControls() {
   const [open, setOpen] = useState(false)
   const panelRef = useRef<HTMLDivElement>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
+
+  // Restore the attributes now, and again whenever something removes them.
+  useLayoutEffect(() => {
+    ensureAttributes()
+    const observer = new MutationObserver(ensureAttributes)
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-portal-theme', 'data-portal-mode'] })
+    return () => observer.disconnect()
+  }, [])
 
   // Another tab's change arrives as a storage event: re-apply it here too.
   useEffect(() => {

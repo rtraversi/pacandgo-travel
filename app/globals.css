@@ -142,9 +142,11 @@ html[data-portal-theme]:not([data-portal-theme="pacgo"]) .portal-shell {
   --accent-ink:       #0b0e13;
 }
 
-/* Day. The extra [data-portal-theme] matches the night rule's specificity, so
-   coming later in the file wins for every theme. */
-html[data-portal-mode="light"][data-portal-theme] .portal-shell {
+/* Day. The :is() adds one attribute's worth of specificity, matching the night
+   rule, so coming later in the file wins for every theme; and it matches whether
+   or not data-portal-theme is present (React can strip <html> attributes when it
+   re-renders the root, and day mode must not half-apply when that happens). */
+html[data-portal-mode="light"]:is([data-portal-theme], :not([data-portal-theme])) .portal-shell {
   --color-white:      #1d2430;     /* "white" text and tints become ink */
   --color-navy-dark:  color-mix(in srgb, var(--theme-hue) 5%, #f4f5f7);
   --color-navy:       #ffffff;
