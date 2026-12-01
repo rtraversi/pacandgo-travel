@@ -210,8 +210,15 @@ export interface Booking {
   /** ISO date */
   final_payment_due: string | null
   insurance_status: InsuranceStatus
+  /** The full commission the supplier pays on this booking. */
   commission_amount: number | null
+  /** The agent's share of commission_amount, 0–100 (not the supplier's rate). Default 100. */
+  commission_split_pct: number
+  /** ISO date the agent expects to be paid. */
+  commission_expected_date: string | null
   commission_received: boolean
+  /** ISO date the commission arrived. */
+  commission_received_on: string | null
   notes: string | null
   created_at: string
   updated_at: string

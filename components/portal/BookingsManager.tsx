@@ -8,6 +8,7 @@ import { TRIP_TYPES, TRIP_TYPE_CONFIG, tripTypeOf } from '@/lib/tripTypes'
 import { addDays, formatISODate } from '@/lib/dates'
 import { balanceDue, bookingLabel } from '@/lib/attention'
 import { BOOKING_STATUS_LABEL, BOOKING_STATUS_TONE } from '@/lib/statusLabels'
+import { agentCommission, commissionRateOfTotal } from '@/lib/commission'
 
 export type BookingClient = { id: string; full_name: string; email: string | null; household_id: string | null }
 export type BookingQuote = {
@@ -27,6 +28,8 @@ interface Props {
   startBookingId?: string
   startQuoteId?: string
   startClientId?: string
+  /** Share % to start new bookings with (the agent's most recent one). */
+  defaultSplitPct?: number
 }
 
 const STATUS_LABEL = BOOKING_STATUS_LABEL
@@ -39,7 +42,8 @@ const EMPTY: BookingFormData = {
   client_id: null, traveler_ids: [], quote_id: null, trip_type: 'cruise', supplier: null, product: null,
   title: null, confirmation_number: null, depart_date: null, return_date: null, status: 'booked',
   total_price: null, amount_paid: null, deposit_due: null, final_payment_due: null,
-  insurance_status: 'unknown', commission_amount: null, commission_received: false, notes: null,
+  insurance_status: 'unknown', commission_amount: null, commission_split_pct: 100, commission_expected_date: null,
+  commission_received: false, commission_received_on: null, notes: null,
 }
 
 const inputCls = 'w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-white text-sm placeholder-white/20 focus:outline-none focus:border-gold/50 transition'
@@ -79,20 +83,23 @@ function toForm(b: Booking): BookingFormData {
     depart_date: b.depart_date, return_date: b.return_date, status: b.status, total_price: b.total_price,
     amount_paid: b.amount_paid, deposit_due: b.deposit_due, final_payment_due: b.final_payment_due,
     insurance_status: b.insurance_status, commission_amount: b.commission_amount,
-    commission_received: b.commission_received, notes: b.notes,
+    commission_split_pct: b.commission_split_pct ?? 100, commission_expected_date: b.commission_expected_date ?? null,
+    commission_received: b.commission_received, commission_received_on: b.commission_received_on ?? null, notes: b.notes,
   }
 }
 
 export default function BookingsManager({
   bookings, clients, quotes, today, onSave, onDelete, backHref, startBookingId, startQuoteId, startClientId,
+  defaultSplitPct = 100,
 }: Props) {
+  const blank: BookingFormData = { ...EMPTY, commission_split_pct: defaultSplitPct }
   const router = useRouter()
   const startBooking = startBookingId ? bookings.find(b => b.id === startBookingId) : undefined
   const [view, setView] = useState<'list' | 'form'>(backHref ? 'form' : 'list')
   const [editingId, setEditingId] = useState<string | null>(startBooking?.id ?? null)
   const [form, setForm] = useState<BookingFormData>(() => {
     if (startBooking) return toForm(startBooking)
-    const base = { ...EMPTY, client_id: startClientId ?? null }
+    const base = { ...blank, client_id: startClientId ?? null }
     const q = startQuoteId ? quotes.find(x => x.id === startQuoteId) : undefined
     return q ? applyQuote(base, q) : base
   })
@@ -110,7 +117,7 @@ export default function BookingsManager({
   }
 
   function openNew() {
-    setEditingId(null); setForm(EMPTY); setError(null); setSavedMessage(null); setView('form')
+    setEditingId(null); setForm(blank); setError(null); setSavedMessage(null); setView('form')
   }
   function openEdit(b: Booking) {
     setEditingId(b.id); setForm(toForm(b)); setError(null); setSavedMessage(null); setView('form')
@@ -169,6 +176,8 @@ export default function BookingsManager({
       .filter((c): c is BookingClient => !!c)
     const addable = sortedClients.filter(c => c.id !== form.client_id && !form.traveler_ids.includes(c.id) && !householdIds.has(c.id))
     const balance = balanceDue({ total_price: form.total_price, amount_paid: form.amount_paid ?? 0 })
+    const yourCommission = agentCommission({ commission_amount: form.commission_amount, commission_split_pct: form.commission_split_pct ?? 100 })
+    const rateOfTotal = commissionRateOfTotal(form)
 
     return (
       <div>
@@ -337,17 +346,53 @@ export default function BookingsManager({
               <input type="date" value={form.final_payment_due ?? ''} onChange={e => set('final_payment_due', e.target.value || null)} className={inputCls} />
             </div>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
-            <div>
-              <label className={labelCls}>Commission ($)</label>
-              <input type="number" min="0" step="0.01" value={form.commission_amount ?? ''}
-                onChange={e => set('commission_amount', e.target.value ? Number(e.target.value) : null)} placeholder="Expected commission" className={inputCls} />
+          <div className="border-t border-white/10 pt-4 space-y-4">
+            <p className="text-xs text-white/60 font-medium">Commission</p>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div>
+                <label className={labelCls}>Booking commission ($)</label>
+                <input type="number" min="0" step="0.01" value={form.commission_amount ?? ''}
+                  onChange={e => set('commission_amount', e.target.value ? Number(e.target.value) : null)} placeholder="From the supplier" className={inputCls} />
+              </div>
+              <div>
+                <label className={labelCls}>Your share (%)</label>
+                <input type="number" min="0" max="100" step="0.01" value={form.commission_split_pct ?? ''}
+                  onChange={e => set('commission_split_pct', e.target.value === '' ? null : Number(e.target.value))} placeholder="100" className={inputCls} />
+              </div>
+              <div>
+                <label className={labelCls}>Your commission</label>
+                <p className="py-2 text-sm text-white">
+                  {yourCommission == null ? <span className="text-white/30">Enter the commission</span> : usd(yourCommission)}
+                </p>
+              </div>
             </div>
-            <label className="flex items-center gap-3 py-2 cursor-pointer">
-              <input type="checkbox" checked={form.commission_received} onChange={e => set('commission_received', e.target.checked)}
-                className="w-4 h-4 rounded accent-gold" />
-              <span className="text-sm text-white/70">Commission received</span>
-            </label>
+            <p className="text-white/30 text-xs -mt-2">
+              Your share is the part of the commission you keep, e.g. 100% on your own bookings or 75% on others.
+              {rateOfTotal != null && ` The commission is ${rateOfTotal}% of the booking total.`}
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
+              <div>
+                <label className={labelCls}>Expected by</label>
+                <input type="date" value={form.commission_expected_date ?? ''}
+                  onChange={e => set('commission_expected_date', e.target.value || null)} className={inputCls} />
+              </div>
+              <div className="flex items-center gap-3 flex-wrap">
+                <label className="flex items-center gap-3 py-2 cursor-pointer">
+                  <input type="checkbox" checked={form.commission_received}
+                    onChange={e => setForm(f => ({
+                      ...f,
+                      commission_received: e.target.checked,
+                      commission_received_on: e.target.checked ? (f.commission_received_on ?? today) : null,
+                    }))}
+                    className="w-4 h-4 rounded accent-gold" />
+                  <span className="text-sm text-white/70">Received</span>
+                </label>
+                {form.commission_received && (
+                  <input type="date" value={form.commission_received_on ?? ''} aria-label="Date received"
+                    onChange={e => set('commission_received_on', e.target.value || null)} className={`${inputCls} w-auto`} />
+                )}
+              </div>
+            </div>
           </div>
           <div>
             <label className={labelCls}>Notes</label>

@@ -39,7 +39,7 @@ export default async function ClientBookingPage({
   if (!agent) redirect('/login')
   if (agent.tier !== 'agent_plus') return <AgentPlusGate feature="Bookings" />
 
-  const [bookingRes, clientsRes, quotesRes] = await Promise.all([
+  const [bookingRes, clientsRes, quotesRes, latestRes] = await Promise.all([
     bookingId
       ? (supabase as any).from('bookings').select('*').eq('agent_id', agent.id).eq('id', bookingId)
       : Promise.resolve({ data: [] }),
@@ -50,6 +50,9 @@ export default async function ClientBookingPage({
       .eq('agent_id', agent.id)
       .or(`client_id.eq.${clientId},additional_guest_ids.cs.{${clientId}}`)
       .order('created_at', { ascending: false }),
+    // New bookings start with the share % the agent used most recently.
+    (supabase as any).from('bookings').select('commission_split_pct').eq('agent_id', agent.id)
+      .order('created_at', { ascending: false }).limit(1),
   ])
 
   const bookings = (bookingRes.data ?? []) as Booking[]
@@ -71,6 +74,7 @@ export default async function ClientBookingPage({
         startBookingId={bookingId}
         startQuoteId={quoteId}
         startClientId={clientId}
+        defaultSplitPct={latestRes.data?.[0]?.commission_split_pct ?? 100}
       />
     </div>
   )

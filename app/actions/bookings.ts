@@ -23,7 +23,10 @@ export type BookingFormData = {
   final_payment_due: string | null
   insurance_status: InsuranceStatus
   commission_amount: number | null
+  commission_split_pct: number | null
+  commission_expected_date: string | null
   commission_received: boolean
+  commission_received_on: string | null
   notes: string | null
 }
 
@@ -44,6 +47,10 @@ function date(v: unknown): string | null {
 function money(v: unknown): number | null {
   const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() ? Number(v.replace(/[$,]/g, '')) : NaN
   return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : null
+}
+function percent(v: unknown): number {
+  const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() ? Number(v.replace('%', '')) : NaN
+  return Number.isFinite(n) ? Math.min(100, Math.max(0, Math.round(n * 100) / 100)) : 100
 }
 function uuid(v: unknown): string | null {
   return typeof v === 'string' && UUID.test(v) ? v : null
@@ -83,7 +90,11 @@ function cleanBooking(d: BookingFormData) {
     final_payment_due: date(d.final_payment_due),
     insurance_status: INSURANCE.includes(d.insurance_status) ? d.insurance_status : 'unknown',
     commission_amount: money(d.commission_amount),
+    commission_split_pct: percent(d.commission_split_pct),
+    commission_expected_date: date(d.commission_expected_date),
     commission_received: d.commission_received === true,
+    // Only meaningful once received; the form fills in today when the box is ticked.
+    commission_received_on: d.commission_received === true ? date(d.commission_received_on) : null,
     notes: text(d.notes),
   }
 }

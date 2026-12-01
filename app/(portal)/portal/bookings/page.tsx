@@ -31,15 +31,20 @@ export default async function BookingsPage() {
       .limit(50),
   ])
 
+  const bookings = (bookingsRes.data ?? []) as Booking[]
+  // New bookings start with the share % the agent used most recently.
+  const latest = [...bookings].sort((a, b) => b.created_at.localeCompare(a.created_at))[0]
+
   return (
     <div className="p-8 max-w-3xl">
       <BookingsManager
-        bookings={(bookingsRes.data ?? []) as Booking[]}
+        bookings={bookings}
         clients={(clientsRes.data ?? []) as BookingClient[]}
         quotes={(quotesRes.data ?? []) as BookingQuote[]}
         today={todayISO()}
         onSave={saveBooking}
         onDelete={deleteBooking}
+        defaultSplitPct={latest?.commission_split_pct ?? 100}
       />
     </div>
   )

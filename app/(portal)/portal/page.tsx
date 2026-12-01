@@ -6,6 +6,8 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { agentProfileUrl } from '@/lib/utils'
 import type { Agent, AgentProfile, Booking } from '@/lib/types'
 import NeedsAttention from '@/components/portal/NeedsAttention'
+import CommissionPanel from '@/components/portal/CommissionPanel'
+import { summarizeCommission, type CommissionSummary } from '@/lib/commission'
 import { buildAttention, type AttentionGroup } from '@/lib/attention'
 import { todayISO } from '@/lib/dates'
 
@@ -42,6 +44,7 @@ export default async function PortalDashboardPage() {
   let failedEmails = 0
   let attention: AttentionGroup[] = []
   let hasBookings = false
+  let commission: CommissionSummary | null = null
   if (isPlus) {
     // Admins are accountable for every agent's mail, so their failure count spans
     // the whole roster; everyone else sees only their own.
@@ -64,6 +67,7 @@ export default async function PortalDashboardPage() {
     const bookings = (bookingsRes.data ?? []) as Booking[]
     hasBookings = bookings.length > 0
     attention = buildAttention(bookings, clientsRes.data ?? [], todayISO())
+    commission = summarizeCommission(bookings, todayISO())
     failedEmails = failedRes.count ?? 0
     stats = [
       { label: 'Active Deals', value: dealsRes.count ?? 0, href: '/portal/deals', alert: false },
@@ -134,6 +138,9 @@ export default async function PortalDashboardPage() {
 
       {/* Agent+ to-do list from bookings and client profiles */}
       {isPlus && <NeedsAttention groups={attention} hasBookings={hasBookings} />}
+
+      {/* Agent+ commission totals (their share, after the split) */}
+      {isPlus && hasBookings && commission && <CommissionPanel summary={commission} />}
 
       {/* Agent+ stat grid */}
       {isPlus && (
