@@ -82,6 +82,8 @@ export interface Trip {
   price: number | null
   spots: number | null
   active: boolean
+  /** Set when the trip was copied from Things to Book (travelapp). */
+  travelapp_trip_id?: number | null
   created_at: string
 }
 

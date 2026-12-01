@@ -4,9 +4,14 @@ import { createClient } from '@/lib/supabase/server'
 import CruiseItemManager from '@/components/portal/CruiseItemManager'
 import AgentPlusGate from '@/components/portal/AgentPlusGate'
 import { saveTrip, deleteTrip, toggleTrip } from '@/app/actions/trips'
+import { syncTravelappTrips } from '@/app/actions/travelapp'
+import TravelappSync from '@/components/portal/TravelappSync'
 import type { Trip } from '@/lib/types'
 
 export const metadata: Metadata = { title: 'Trips — Agent Portal' }
+
+// Rob's account: his trips come from Things to Book (travelapp).
+const ADMIN_USER_ID = '552d2159-35e8-440f-b1f5-cd649ff16885'
 
 export default async function TripsPage() {
   const supabase = await createClient()
@@ -29,6 +34,7 @@ export default async function TripsPage() {
 
   return (
     <div className="p-8 max-w-3xl">
+      {user.id === ADMIN_USER_ID && <TravelappSync onSync={syncTravelappTrips} />}
       <CruiseItemManager
         label="Trip"
         items={trips}
