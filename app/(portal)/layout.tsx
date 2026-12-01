@@ -25,7 +25,7 @@ export default async function PortalLayout({ children }: { children: React.React
   }
 
   return (
-    <div className="flex min-h-screen bg-navy-dark text-white">
+    <div className="portal-shell flex min-h-screen bg-navy-dark text-white">
       <PortalSidebar agent={agent} />
       <main className="flex-1 min-w-0 overflow-auto">
         {children}

@@ -1,6 +1,9 @@
 @import "tailwindcss";
 
-@theme inline {
+/* Brand colours. Not `inline`, so utilities read var(--color-navy) etc. and the
+   agent portal can swap them per theme and day/night (see "Agent portal themes"
+   below). The values here are the brand; the public site never overrides them. */
+@theme {
   --color-navy:       #0d2b45;
   --color-ocean:      #1a5276;
   --color-navy-dark:  #081a2e;
@@ -8,7 +11,9 @@
   --color-gold-hover: #e0bb5f;
   --color-sand:       #f5f0e8;
   --color-light:      #eaf2f8;
+}
 
+@theme inline {
   --font-sans:    var(--font-inter);
   --font-display: var(--font-playfair);
 }
@@ -34,14 +39,14 @@ h1, h2, h3, h4, h5 {
    Tailwind's typography plugin isn't installed, so these are styled by hand.
 --------------------------------------------------------------------------- */
 
-.rich-editor { color: #ffffff; font-size: 0.875rem; line-height: 1.7; }
+.rich-editor { color: var(--color-white); font-size: 0.875rem; line-height: 1.7; }
 .rich-editor p { margin: 0 0 0.75rem; }
 .rich-editor p:last-child { margin-bottom: 0; }
 .rich-editor strong { font-weight: 700; }
 .rich-editor em { font-style: italic; }
 .rich-editor u { text-decoration: underline; }
 .rich-editor s { text-decoration: line-through; }
-.rich-editor a { color: #c9a84c; text-decoration: underline; }
+.rich-editor a { color: var(--color-gold); text-decoration: underline; }
 .rich-editor ul,
 .rich-editor ol { margin: 0 0 0.75rem; padding-left: 1.5rem; }
 .rich-editor ul { list-style: disc; }
@@ -52,7 +57,7 @@ h1, h2, h3, h4, h5 {
   border-left: 2px solid rgba(201, 168, 76, 0.5);
   padding-left: 0.875rem;
   margin: 0 0 0.75rem;
-  color: rgba(255, 255, 255, 0.65);
+  color: color-mix(in srgb, var(--color-white) 65%, transparent);
 }
 .rich-editor h3,
 .rich-editor h4 { font-weight: 600; margin: 1rem 0 0.5rem; }
@@ -65,7 +70,7 @@ h1, h2, h3, h4, h5 {
   float: left;
   height: 0;
   pointer-events: none;
-  color: rgba(255, 255, 255, 0.2);
+  color: color-mix(in srgb, var(--color-white) 20%, transparent);
 }
 
 .rich-text { color: #4b5563; line-height: 1.75; }
@@ -98,3 +103,111 @@ h1, h2, h3, h4, h5 {
 }
 .rich-text h3 { font-size: 1.35rem; }
 .rich-text h4 { font-size: 1.12rem; }
+
+/* ---------------------------------------------------------------------------
+   Agent portal themes and day/night
+   The boot script in app/layout.tsx sets data-portal-theme and data-portal-mode
+   on <html> from localStorage before the page paints; the picker in the
+   sidebar (components/portal/ThemeControls.tsx) changes them. Everything is
+   scoped to .portal-shell, so the public site is never affected.
+
+   The portal is written in "night" classes (text-white, bg-white/5,
+   border-white/10, bg-navy, gold accents). Day mode works by redefining those
+   colour variables inside the shell: "white" becomes ink, navy becomes paper.
+   A theme is one hue that replaces gold and tints the background.
+   Default: night, PAC and GO navy and gold, exactly as before.
+--------------------------------------------------------------------------- */
+
+.portal-shell {
+  --theme-hue: #c9a84c;
+  --accent-ink: #0d2b45;           /* text on accent buttons (the old text-navy) */
+  color-scheme: dark;
+}
+/* Same list as lib/portalTheme.ts. */
+html[data-portal-theme="lightblue"] .portal-shell { --theme-hue: #4a80b8; }
+html[data-portal-theme="sage"]      .portal-shell { --theme-hue: #42563e; }
+html[data-portal-theme="navy"]      .portal-shell { --theme-hue: #0f4c81; }
+html[data-portal-theme="teal"]      .portal-shell { --theme-hue: #1f7d84; }
+html[data-portal-theme="brass"]     .portal-shell { --theme-hue: #9a7420; }
+html[data-portal-theme="rose"]      .portal-shell { --theme-hue: #be185d; }
+html[data-portal-theme="bedazzled"] .portal-shell { --theme-hue: #e91e8c; }
+
+/* Night, any theme but PAC and GO: the ground takes a hint of the hue, and the
+   accent is lifted toward white so it reads on the dark. */
+html[data-portal-theme]:not([data-portal-theme="pacgo"]) .portal-shell {
+  --color-navy-dark:  color-mix(in srgb, var(--theme-hue) 9%, #0b0e13);
+  --color-navy:       color-mix(in srgb, var(--theme-hue) 15%, #121720);
+  --color-gold:       color-mix(in srgb, var(--theme-hue) 62%, #ffffff);
+  --color-gold-hover: color-mix(in srgb, var(--theme-hue) 48%, #ffffff);
+  --accent-ink:       #0b0e13;
+}
+
+/* Day. The extra [data-portal-theme] matches the night rule's specificity, so
+   coming later in the file wins for every theme. */
+html[data-portal-mode="light"][data-portal-theme] .portal-shell {
+  --color-white:      #1d2430;     /* "white" text and tints become ink */
+  --color-navy-dark:  color-mix(in srgb, var(--theme-hue) 5%, #f4f5f7);
+  --color-navy:       #ffffff;
+  --color-gold:       var(--theme-hue);
+  --color-gold-hover: color-mix(in srgb, var(--theme-hue) 85%, #000000);
+  --accent-ink:       #ffffff;
+  /* Status colours were picked to sit on dark; use the deep shades on light. */
+  --color-red-200: #b91c1c; --color-red-300: #b91c1c; --color-red-400: #dc2626;
+  --color-red-900: #fee2e2; --color-red-950: #fee2e2;
+  --color-emerald-200: #047857; --color-emerald-300: #047857; --color-emerald-400: #059669;
+  --color-green-400: #15803d; --color-green-900: #dcfce7;
+  --color-amber-200: #b45309; --color-amber-300: #b45309; --color-amber-900: #fef3c7;
+  --color-sky-200: #0369a1;
+  --color-blue-400: #1d4ed8;
+  color-scheme: light;
+}
+/* Day: cards and fields are white sheets on the tinted paper, not grey tints. */
+html[data-portal-mode="light"] .portal-shell :is(.bg-white\/5, .bg-white\/3, .bg-white\/\[0\.03\]) {
+  background-color: #ffffff;
+}
+/* ...which would otherwise hide their hover tint, so restore one. */
+html[data-portal-mode="light"] .portal-shell :is(.hover\:bg-white\/\[0\.08\], .hover\:bg-white\/10, .hover\:bg-white\/5):hover {
+  background-color: color-mix(in srgb, var(--theme-hue) 7%, #ffffff);
+}
+html[data-portal-mode="light"] .portal-shell :is(.border-white\/10, .border-white\/8) {
+  border-color: color-mix(in srgb, var(--theme-hue) 8%, #dfe2e7);
+}
+
+/* PAC and GO gold is too pale for text on paper, so day uses a deeper gold. */
+html[data-portal-mode="light"]:not([data-portal-theme]) .portal-shell,
+html[data-portal-mode="light"][data-portal-theme="pacgo"] .portal-shell {
+  --theme-hue: #8f6e1e;
+}
+
+/* Text and spinners on accent buttons follow the accent, not the brand navy. */
+.portal-shell .text-navy { color: var(--accent-ink); }
+.portal-shell .border-navy\/30 { border-color: color-mix(in srgb, var(--accent-ink) 30%, transparent); }
+.portal-shell .border-t-navy { border-top-color: var(--accent-ink); }
+
+/* Bedazzled: the sparkle (public/img/pinkback.jpg) behind the page under a
+   wash, so text stays readable; cards get a near-solid surface on top of it. */
+html[data-portal-theme="bedazzled"] .portal-shell > main {
+  background-image: linear-gradient(rgba(20, 4, 14, 0.82), rgba(20, 4, 14, 0.82)), url("/img/pinkback.jpg");
+  background-repeat: repeat;
+  background-size: auto, 700px 350px;
+  background-attachment: fixed;
+}
+html[data-portal-theme="bedazzled"][data-portal-mode="light"] .portal-shell > main {
+  background-image: linear-gradient(rgba(255, 245, 250, 0.55), rgba(255, 245, 250, 0.55)), url("/img/pinkback.jpg");
+}
+html[data-portal-theme="bedazzled"] .portal-shell > main :is(.bg-white\/5, .bg-white\/\[0\.03\]) {
+  background-color: rgba(34, 10, 26, 0.9);
+}
+html[data-portal-theme="bedazzled"][data-portal-mode="light"] .portal-shell > main :is(.bg-white\/5, .bg-white\/\[0\.03\]) {
+  background-color: rgba(255, 255, 255, 0.9);
+}
+
+/* A short cross-fade when switching, not on every hover. */
+html.portal-theme-switching .portal-shell,
+html.portal-theme-switching .portal-shell * {
+  transition: background-color .25s ease, color .25s ease, border-color .25s ease !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  html.portal-theme-switching .portal-shell,
+  html.portal-theme-switching .portal-shell * { transition: none !important; }
+}

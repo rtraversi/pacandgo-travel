@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { logout } from '@/app/actions/auth'
 import { cloudinarySized } from '@/lib/utils'
+import ThemeControls from '@/components/portal/ThemeControls'
 import type { Agent, AgentProfile } from '@/lib/types'
 import {
   LayoutDashboard, User, Tag, Plane, BookOpen,
@@ -121,8 +122,9 @@ export default function PortalSidebar({ agent }: Props) {
         )}
       </nav>
 
-      {/* Sign out */}
-      <div className="px-2.5 pb-4 pt-3 border-t border-white/10">
+      {/* Day/night, theme, sign out */}
+      <div className="px-2.5 pb-4 pt-3 border-t border-white/10 space-y-0.5">
+        <ThemeControls />
         <form action={logout}>
           <button
             type="submit"
